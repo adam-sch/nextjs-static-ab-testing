@@ -1,15 +1,33 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
+import { inter, lato, outfit } from "@/lib/fonts";
+import { cx } from "@/lib/cx";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Acme Cloud",
-  description: "Static landing page for a fictional cloud platform.",
+  title: "Acme Cloud | Deploy and scale apps without managing servers",
+  description:
+    "Acme Cloud is a fictional cloud platform. This landing page is a demo of static rendering and A/B testing in Next.js.",
+};
+
+export const viewport: Viewport = {
+  themeColor: "#4e6658",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className="h-full antialiased">
-      <body className="flex min-h-full flex-col">{children}</body>
+    <html
+      lang="en"
+      className={cx(outfit.variable, inter.variable, lato.variable, "antialiased")}
+    >
+      <body className="flex min-h-dvh flex-col">
+        <a
+          href="#main"
+          className="sr-only rounded-md bg-white px-4 py-2 font-heading font-semibold text-ink shadow-lg focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50"
+        >
+          Skip to main content
+        </a>
+        {children}
+      </body>
     </html>
   );
 }

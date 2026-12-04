@@ -1,7 +1,63 @@
 @import "tailwindcss";
 
-body {
-  background: #ffffff;
-  color: #222222;
-  font-family: ui-sans-serif, system-ui, sans-serif;
+/* Brand palette. Text/background pairs used on the page meet WCAG AA:
+   white on accent 6.2:1, body on highlight 5.0:1, muted on white 7.5:1. */
+@theme {
+  --color-accent: #4e6658;
+  --color-accent-dark: #3e5246;
+  --color-highlight: #d9772b;
+  --color-highlight-light: #e58f4d;
+  --color-band: #e8eeea;
+  --color-rule: #d5dbd7;
+  --color-ink: #3d4541;
+  --color-body: #222222;
+  --color-muted: #555555;
+}
+
+/* next/font exposes each family as a CSS variable on <html>. */
+@theme inline {
+  --font-display: var(--font-outfit), ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-body: var(--font-lato), ui-sans-serif, system-ui, sans-serif;
+}
+
+@layer base {
+  :root {
+    /* Focus ring colour. Surfaces with a dark background override it. */
+    --focus-ring: var(--color-ink);
+  }
+
+  html {
+    color: var(--color-body);
+    background: #ffffff;
+    font-family: var(--font-body);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    html {
+      scroll-behavior: smooth;
+    }
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  /* One visible focus style for every interactive element, shown for
+     keyboard focus only. 3px at a 3px offset keeps it clear of buttons. */
+  :focus-visible {
+    outline: 3px solid var(--focus-ring);
+    outline-offset: 3px;
+  }
+
+  [data-surface="accent"] {
+    --focus-ring: #ffffff;
+  }
+
+  /* Anchor targets land below the sticky header. */
+  [id] {
+    scroll-margin-top: 5rem;
+  }
 }
