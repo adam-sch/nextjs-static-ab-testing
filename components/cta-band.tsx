@@ -6,7 +6,7 @@ export type CtaBandProps = {
   cta: CtaGroupProps;
 };
 
-/** Full-width closing call to action on the accent colour. */
+/** Full-width closing call to action on the accent color. */
 export function CtaBand({ heading, body, cta }: CtaBandProps) {
   return (
     <section

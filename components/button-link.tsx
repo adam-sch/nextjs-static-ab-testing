@@ -4,7 +4,7 @@ import { cx } from "@/lib/cx";
 
 export type ButtonVariant = "primary" | "secondary";
 
-/** The background the button sits on, which decides its colours. */
+/** The background the button sits on, which decides its colors. */
 export type ButtonSurface = "light" | "accent";
 
 export type ButtonSize = "sm" | "md";

@@ -23,7 +23,7 @@
 
 @layer base {
   :root {
-    /* Focus ring colour. Surfaces with a dark background override it. */
+    /* Focus ring color. Surfaces with a dark background override it. */
     --focus-ring: var(--color-ink);
   }
 
