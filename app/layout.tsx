@@ -1,10 +1,16 @@
 import type { Metadata, Viewport } from "next";
-import { inter, lato, outfit } from "@/lib/fonts";
+import { SiteFooter } from "@/components/site-footer";
+import { SiteHeader } from "@/components/site-header";
+import { footer, headerCta, navLinks } from "@/content/landing";
 import { cx } from "@/lib/cx";
+import { inter, lato, outfit } from "@/lib/fonts";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Acme Cloud | Deploy and scale apps without managing servers",
+  title: {
+    default: "Acme Cloud | Deploy and scale apps without managing servers",
+    template: "%s | Acme Cloud",
+  },
   description:
     "Acme Cloud is a fictional cloud platform. This landing page is a demo of static rendering and A/B testing in Next.js.",
 };
@@ -26,7 +32,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         >
           Skip to main content
         </a>
+        <SiteHeader links={navLinks} cta={headerCta} />
         {children}
+        <SiteFooter links={navLinks} disclaimer={footer.disclaimer} />
       </body>
     </html>
   );
