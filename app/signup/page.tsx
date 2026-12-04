@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { ButtonLink } from "@/components/button-link";
 
+export const ensureStatic = "navigation";
+
 export const metadata: Metadata = {
   title: "Start your free trial",
 };
