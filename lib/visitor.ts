@@ -1,0 +1,44 @@
+import { hasAnalyticsConsent } from "@/lib/consent";
+import { createVisitorId, parseVisitorId } from "@/lib/visitor-id";
+
+export type VisitorDecision = {
+  /** The ID to bucket with, or undefined to serve every experiment's control. */
+  visitorId: string | undefined;
+  /** True when the response must set the visitor ID cookie. */
+  setCookie: boolean;
+};
+
+/**
+ * Decides which visitor ID a request is bucketed with, from its cookies.
+ *
+ * With `waitForConsent` on, a visitor without analytics consent gets no new
+ * ID and sees control. An ID set before consent was withdrawn is not used
+ * either, so withdrawing consent also stops bucketing.
+ */
+export function resolveVisitor({
+  visitorIdCookie,
+  consentCookie,
+  waitForConsent,
+}: {
+  visitorIdCookie: string | undefined;
+  consentCookie: string | undefined;
+  waitForConsent: boolean;
+}): VisitorDecision {
+  if (waitForConsent && !hasAnalyticsConsent(consentCookie)) {
+    return { visitorId: undefined, setCookie: false };
+  }
+
+  const existingId = parseVisitorId(visitorIdCookie);
+  if (existingId) return { visitorId: existingId, setCookie: false };
+
+  return { visitorId: createVisitorId(), setCookie: true };
+}
+
+/**
+ * The switch that delays bucketing until consent, read from the
+ * EXPERIMENTS_WAIT_FOR_CONSENT environment variable at request time.
+ * See docs/adr/0004-visitor-id-cookie-and-consent.md.
+ */
+export function waitForConsentFromEnv(value = process.env.EXPERIMENTS_WAIT_FOR_CONSENT) {
+  return value === "true";
+}
