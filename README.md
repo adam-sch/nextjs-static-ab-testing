@@ -61,6 +61,13 @@ To add an experiment:
 
 Each variant multiplies the number of prerendered pages. Today there are 5: four combinations, plus the all-control page for the holdout.
 
+### Forcing a variant (QA)
+
+- **`?variant=`**: `/?variant=hero-headline:b,cta-layout:one-button` forces those variants for that request. Unknown experiments or variants are ignored. It works on Vercel preview and development deployments, in `next dev`, and wherever `ALLOW_VARIANT_OVERRIDE=true` is set. It never works on a Vercel production deployment.
+- **Flags Explorer**: the Vercel Toolbar finds the flags through `/.well-known/vercel/flags`, which requires an access proof signed with `FLAGS_SECRET`. Overrides set in the toolbar are applied by the proxy, including in production, because only people with toolbar access can create them.
+
+Either way, the proxy marks the browser with a session cookie (`acme_qa`), and that browser sends no analytics events for the rest of its session.
+
 ### Key decisions
 
 - [ADR 1: Serve the landing page as fully static output](docs/adr/0001-fully-static-landing-page.md)
@@ -101,6 +108,7 @@ pnpm dev        # http://localhost:3000
 | `FLAGS_SECRET` | none, required outside Vercel | Signing the variant codes. The build and the server must use the same value. |
 | `NEXT_PUBLIC_GTM_ID` | unset | Google Tag Manager container ID. Tag Manager loads only after analytics consent. Read at build time. |
 | `NEXT_PUBLIC_EXPERIMENTS_WAIT_FOR_CONSENT` | unset | Set to `true` to wait for analytics consent before bucketing ([ADR 4](docs/adr/0004-visitor-id-cookie-and-consent.md)). Read at build time. |
+| `ALLOW_VARIANT_OVERRIDE` | unset | Set to `true` to allow `?variant=` on a production build that is not on Vercel, such as a staging server. Never honored on a Vercel production deployment. Read at request time. |
 | `E2E_PORT` | `3210` | Port that Playwright starts `next start` on |
 
 To see a particular variant locally, delete the `acme_vid` cookie and reload until it changes. The `/<code>` URLs of all five pages are the `/[code]` entries in `.next/prerender-manifest.json` after a build.
@@ -122,6 +130,7 @@ Tests worth knowing about:
 - **Every combination** (`e2e/experiments.spec.ts`): each of the four combinations is in the initial HTML and passes axe.
 - **Static** (`e2e/static.spec.ts`): every permutation is complete static output in the build, and `/` returns one of them byte for byte from cache.
 - **Consent** (`e2e/analytics.spec.ts`): no `dataLayer` push, no Google request and no `_ga` cookie before consent or after rejecting. Allowing analytics sends each exposure once per session and loads Tag Manager.
+- **QA** (`e2e/qa.spec.ts`): `?variant=` and a Flags Explorer override force variants and send no analytics events, and the discovery endpoint rejects requests without an access proof.
 - **No flicker** (`e2e/experiments.spec.ts`): each combination loads with no layout shift, while the consent banner appears.
 
 Every Playwright test fails if the page logs a console error or throws an uncaught exception.
