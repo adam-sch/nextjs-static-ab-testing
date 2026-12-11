@@ -1,5 +1,5 @@
 import { serialize } from "flags/next";
-import { type NextRequest, NextResponse } from "next/server";
+import { type NextRequest, NextResponse, userAgent } from "next/server";
 import { precomputeFlags } from "@/flags";
 import { CONSENT_COOKIE } from "@/lib/consent";
 import { resolveVisitor, waitForConsentFromEnv } from "@/lib/visitor";
@@ -14,6 +14,9 @@ export async function proxy(request: NextRequest) {
     visitorIdCookie: request.cookies.get(VISITOR_ID_COOKIE)?.value,
     consentCookie: request.cookies.get(CONSENT_COOKIE)?.value,
     waitForConsent: waitForConsentFromEnv(),
+    // Next.js's list of known crawlers and link previewers. Bots see what a
+    // visitor with no assignment sees, and are never counted.
+    isBot: userAgent(request).isBot,
   });
 
   // The visitor is passed in directly because a new ID is not in the

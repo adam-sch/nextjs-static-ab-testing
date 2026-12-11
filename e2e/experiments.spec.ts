@@ -4,7 +4,13 @@ import { ctaLayoutExperiment, heroHeadlineExperiment } from "../experiments";
 import { isRunning } from "../lib/assignment";
 import { VISITOR_ID_COOKIE, VISITOR_ID_MAX_AGE_SECONDS } from "../lib/visitor-id";
 import { expect, expectNoAxeViolations, test } from "./fixtures";
-import { allAssignments, assignmentFor, useVisitor, visitorIdFor } from "./visitors";
+import {
+  allAssignments,
+  assignmentFor,
+  heldOutAssignment,
+  useVisitor,
+  visitorIdFor,
+} from "./visitors";
 
 const bothRunning =
   isRunning(heroHeadlineExperiment, new Date()) && isRunning(ctaLayoutExperiment, new Date());
@@ -152,6 +158,44 @@ test.describe("every combination of variants", () => {
         await expect(heroLinks(page).first()).toHaveAccessibleName(cta.primary.label);
         await expectNoAxeViolations(page);
       });
+    });
+  }
+});
+
+test.describe("holdout and bots", () => {
+  test("a held-out visitor sees the control of every experiment", async ({
+    page,
+    context,
+    baseURL,
+  }) => {
+    await useVisitor(context, baseURL, await visitorIdFor(heldOutAssignment));
+
+    await page.goto("/");
+
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+      heroHeadlineVariants[heroHeadlineExperiment.control].headline,
+    );
+    await expect(heroLinks(page)).toHaveCount(2);
+  });
+
+  for (const userAgent of [
+    "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
+    "Mozilla/5.0 (compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm)",
+    "Slackbot-LinkExpanding 1.0 (+https://api.slack.com/robots)",
+  ]) {
+    test(`a known bot gets control and no cookie: ${userAgent.split(/[ /;(]/).find((part) => /bot/i.test(part))}`, async ({
+      request,
+    }) => {
+      // Even a visitor ID assigned to variant B is ignored for a bot.
+      const visitorId = await visitorIdFor({ heroHeadline: "b", ctaLayout: "one-button" });
+      const response = await request.get("/", {
+        headers: { "user-agent": userAgent, cookie: `${VISITOR_ID_COOKIE}=${visitorId}` },
+      });
+      const html = await response.text();
+
+      expect(response.headers()["set-cookie"]).toBeUndefined();
+      expect(html).toContain(heroHeadlineVariants.a.headline);
+      expect(html).not.toContain(heroHeadlineVariants.b.headline.replace("'", "&#x27;"));
     });
   }
 });
