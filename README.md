@@ -82,7 +82,8 @@ pnpm dev        # http://localhost:3000
 | Variable | Default | Used by |
 | --- | --- | --- |
 | `FLAGS_SECRET` | none, required outside Vercel | Signing the variant codes. The build and the server must use the same value. |
-| `EXPERIMENTS_WAIT_FOR_CONSENT` | unset | Set to `true` to wait for analytics consent before bucketing ([ADR 4](docs/adr/0004-visitor-id-cookie-and-consent.md)) |
+| `NEXT_PUBLIC_GTM_ID` | unset | Google Tag Manager container ID. Tag Manager loads only after analytics consent. Read at build time. |
+| `NEXT_PUBLIC_EXPERIMENTS_WAIT_FOR_CONSENT` | unset | Set to `true` to wait for analytics consent before bucketing ([ADR 4](docs/adr/0004-visitor-id-cookie-and-consent.md)). Read at build time. |
 | `E2E_PORT` | `3210` | Port that Playwright starts `next start` on |
 
 To see a particular variant locally, delete the `acme_vid` cookie and reload until it changes. The `/<code>` URLs of all four combinations are the `/[code]` entries in `.next/prerender-manifest.json` after a build.

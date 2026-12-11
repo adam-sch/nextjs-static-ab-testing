@@ -1,7 +1,9 @@
 import { generatePermutations, getPrecomputed } from "flags/next";
 import { notFound } from "next/navigation";
+import { ExperimentExposure } from "@/components/experiment-exposure";
 import { LandingPage } from "@/components/landing-page";
 import { heroCtaVariants, heroHeadlineVariants } from "@/content/landing";
+import { ctaLayoutExperiment, heroHeadlineExperiment } from "@/experiments";
 import { precomputeFlags } from "@/flags";
 
 // The landing page with the visitor's variants. proxy.ts rewrites "/" to
@@ -32,9 +34,17 @@ export default async function VariantLandingPage({ params }: PageProps<"/[code]"
   const [heroHeadlineVariant, ctaLayoutVariant] = variants;
 
   return (
-    <LandingPage
-      heroHeadline={heroHeadlineVariants[heroHeadlineVariant]}
-      heroCta={heroCtaVariants[ctaLayoutVariant]}
-    />
+    <>
+      <LandingPage
+        heroHeadline={heroHeadlineVariants[heroHeadlineVariant]}
+        heroCta={heroCtaVariants[ctaLayoutVariant]}
+      />
+      <ExperimentExposure
+        assignments={[
+          { experimentId: heroHeadlineExperiment.key, variantId: heroHeadlineVariant },
+          { experimentId: ctaLayoutExperiment.key, variantId: ctaLayoutVariant },
+        ]}
+      />
+    </>
   );
 }

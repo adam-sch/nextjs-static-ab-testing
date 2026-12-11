@@ -35,10 +35,14 @@ export function resolveVisitor({
 }
 
 /**
- * The switch that delays bucketing until consent, read from the
- * EXPERIMENTS_WAIT_FOR_CONSENT environment variable at request time.
+ * The switch that delays bucketing until consent, from the
+ * NEXT_PUBLIC_EXPERIMENTS_WAIT_FOR_CONSENT environment variable. It is
+ * inlined at build time, so the proxy and the exposure events in the browser
+ * always agree; changing it needs a rebuild.
  * See docs/adr/0004-visitor-id-cookie-and-consent.md.
  */
-export function waitForConsentFromEnv(value = process.env.EXPERIMENTS_WAIT_FOR_CONSENT) {
+export function waitForConsentFromEnv(
+  value = process.env.NEXT_PUBLIC_EXPERIMENTS_WAIT_FOR_CONSENT,
+) {
   return value === "true";
 }
