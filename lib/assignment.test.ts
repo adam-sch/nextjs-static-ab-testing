@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
-import type { Experiment } from "@/experiments";
-import { assignVariant, isRunning, validateExperiment } from "@/lib/assignment";
+import type { Experiment, Holdout } from "@/experiments";
+import {
+  assignVariant,
+  isHeldOut,
+  isRunning,
+  validateExperiment,
+  validateHoldout,
+} from "@/lib/assignment";
 
 const experiment: Experiment<"a" | "b"> = {
   key: "test-experiment",
@@ -17,6 +23,8 @@ const experiment: Experiment<"a" | "b"> = {
 };
 
 const during = new Date("2027-01-15T12:00:00Z");
+const noHoldout: Holdout = { key: "holdout", percentage: 0 };
+const everyoneHeldOut: Holdout = { key: "holdout", percentage: 99.9999 };
 const visitorId = "6ffb6436-68e6-4522-bbb0-5559b3d6a7ce";
 
 describe("isRunning", () => {
@@ -43,18 +51,67 @@ describe("assignVariant", () => {
   // All the weight is on "b", so any assigned visitor gets "b" and the
   // control "a" shows that the visitor was not assigned.
   it("assigns a visitor while the experiment runs", async () => {
-    expect(await assignVariant(experiment, visitorId, during)).toBe("b");
+    expect(await assignVariant(experiment, visitorId, during, noHoldout)).toBe("b");
+  });
+
+  it("serves control to a visitor in the holdout", async () => {
+    expect(await assignVariant(experiment, visitorId, during, everyoneHeldOut)).toBe("a");
   });
 
   it("serves control when there is no visitor ID", async () => {
-    expect(await assignVariant(experiment, undefined, during)).toBe("a");
+    expect(await assignVariant(experiment, undefined, during, noHoldout)).toBe("a");
   });
 
   it("serves control outside the experiment's dates or status", async () => {
-    expect(await assignVariant(experiment, visitorId, new Date("2027-02-01"))).toBe("a");
-    expect(await assignVariant({ ...experiment, status: "stopped" }, visitorId, during)).toBe(
-      "a",
-    );
+    expect(
+      await assignVariant(experiment, visitorId, new Date("2027-02-01"), noHoldout),
+    ).toBe("a");
+    expect(
+      await assignVariant({ ...experiment, status: "stopped" }, visitorId, during, noHoldout),
+    ).toBe("a");
+  });
+});
+
+describe("isHeldOut", () => {
+  const ids = Array.from(
+    { length: 2000 },
+    (_, index) => `00000000-0000-4000-8000-${index.toString(16).padStart(12, "0")}`,
+  );
+
+  it("holds out about the configured share of visitors", async () => {
+    const holdout: Holdout = { key: "holdout", percentage: 10 };
+    let heldOut = 0;
+    for (const id of ids) if (await isHeldOut(id, holdout)) heldOut += 1;
+
+    // 200 expected; 4 standard deviations is about 54.
+    expect(Math.abs(heldOut - 200)).toBeLessThanOrEqual(4 * Math.sqrt(2000 * 0.1 * 0.9));
+  });
+
+  it("holds out nobody at 0% and never a visitor without an ID", async () => {
+    for (const id of ids.slice(0, 200)) expect(await isHeldOut(id, noHoldout)).toBe(false);
+    expect(await isHeldOut(undefined, everyoneHeldOut)).toBe(false);
+  });
+
+  it("keeps held-out visitors when the percentage grows", async () => {
+    const small: Holdout = { key: "holdout", percentage: 5 };
+    const large: Holdout = { key: "holdout", percentage: 10 };
+    for (const id of ids) {
+      if (await isHeldOut(id, small)) expect(await isHeldOut(id, large)).toBe(true);
+    }
+  });
+});
+
+describe("validateHoldout", () => {
+  it("accepts 0 up to under 100 percent", () => {
+    expect(validateHoldout({ key: "holdout", percentage: 0 })).toEqual([]);
+    expect(validateHoldout({ key: "holdout", percentage: 10 })).toEqual([]);
+  });
+
+  it("rejects out-of-range percentages and bad keys", () => {
+    expect(validateHoldout({ key: "holdout", percentage: 100 })).toHaveLength(1);
+    expect(validateHoldout({ key: "holdout", percentage: -1 })).toHaveLength(1);
+    expect(validateHoldout({ key: "holdout", percentage: Number.NaN })).toHaveLength(1);
+    expect(validateHoldout({ key: "Hold Out", percentage: 10 })).toHaveLength(1);
   });
 });
 

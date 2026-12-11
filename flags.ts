@@ -2,9 +2,11 @@ import { flag } from "flags/next";
 import {
   ctaLayoutExperiment,
   type Experiment,
+  experiments,
   heroHeadlineExperiment,
+  holdout,
 } from "@/experiments";
-import { assignVariant } from "@/lib/assignment";
+import { assignVariant, isHeldOut } from "@/lib/assignment";
 import { VISITOR_ID_COOKIE, parseVisitorId } from "@/lib/visitor-id";
 
 /** What a flag's decide function knows about the request. */
@@ -50,8 +52,36 @@ function experimentFlag<Id extends string>(experiment: Experiment<Id>) {
 export const heroHeadlineFlag = experimentFlag(heroHeadlineExperiment);
 export const ctaLayoutFlag = experimentFlag(ctaLayoutExperiment);
 
+/** True for visitors in the holdout, who see the control of every experiment. */
+export const holdoutFlag = flag<boolean, Entities>({
+  key: holdout.key,
+  description: `${holdout.percentage}% of visitors see no experiment, as a baseline.`,
+  options: [
+    { value: false, label: "Included in experiments" },
+    { value: true, label: "Held out" },
+  ],
+  defaultValue: false,
+  identify({ cookies }) {
+    const id = parseVisitorId(cookies.get(VISITOR_ID_COOKIE)?.value);
+    return id ? { visitor: { id } } : {};
+  },
+  decide({ entities }) {
+    return isHeldOut(entities?.visitor?.id);
+  },
+});
+
 /**
  * The flags resolved in proxy.ts and encoded into the URL. Their order is
  * part of the encoding, so append new flags at the end.
  */
-export const precomputeFlags = [heroHeadlineFlag, ctaLayoutFlag] as const;
+export const precomputeFlags = [heroHeadlineFlag, ctaLayoutFlag, holdoutFlag] as const;
+
+/**
+ * Which combinations can happen, for generatePermutations. A held-out
+ * visitor always sees every control, so the holdout adds one page to the
+ * build rather than doubling it.
+ */
+export function isPossibleCombination(values: Record<string, unknown>): boolean {
+  if (values[holdout.key] !== true) return true;
+  return experiments.every((experiment) => values[experiment.key] === experiment.control);
+}

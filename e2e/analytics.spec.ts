@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { test as base, expect } from "./fixtures";
-import { useVisitor, visitorIdFor } from "./visitors";
+import { heldOutAssignment, useVisitor, visitorIdFor } from "./visitors";
 
 // Every dataLayer push is copied to sessionStorage by an init script, so the
 // tests can read pushes from earlier page loads in the same session. Google
@@ -105,6 +105,7 @@ test.describe("before consent", () => {
     await expect.poll(async () => exposures(await dataLayerLog(page))).toEqual([
       { event: "experiment_exposure", experiment_id: "hero-headline", variant_id: "b" },
       { event: "experiment_exposure", experiment_id: "cta-layout", variant_id: "one-button" },
+      { event: "experiment_exposure", experiment_id: "holdout", variant_id: "included" },
     ]);
 
     if (gtmConfigured) {
@@ -135,7 +136,7 @@ test.describe("with analytics allowed", () => {
 
   test("exposures are sent once per session", async ({ page }) => {
     await page.goto("/");
-    await expect.poll(async () => exposures(await dataLayerLog(page)).length).toBe(2);
+    await expect.poll(async () => exposures(await dataLayerLog(page)).length).toBe(3);
 
     await page.reload();
     await settle(page);
@@ -143,7 +144,7 @@ test.describe("with analytics allowed", () => {
     await page.goBack();
     await settle(page);
 
-    expect(exposures(await dataLayerLog(page))).toHaveLength(2);
+    expect(exposures(await dataLayerLog(page))).toHaveLength(3);
   });
 
   test("a new session sends them again", async ({ browser, baseURL }) => {
@@ -170,8 +171,20 @@ test.describe("with analytics allowed", () => {
       .toEqual([
         { event: "experiment_exposure", experiment_id: "hero-headline", variant_id: "a" },
         { event: "experiment_exposure", experiment_id: "cta-layout", variant_id: "two-buttons" },
+        { event: "experiment_exposure", experiment_id: "holdout", variant_id: "included" },
       ]);
     await context.close();
+  });
+
+  test("a held-out visitor reports only the holdout", async ({ page, context, baseURL }) => {
+    await context.clearCookies({ name: "acme_vid" });
+    await useVisitor(context, baseURL, await visitorIdFor(heldOutAssignment));
+
+    await page.goto("/");
+
+    await expect.poll(async () => exposures(await dataLayerLog(page))).toEqual([
+      { event: "experiment_exposure", experiment_id: "holdout", variant_id: "held-out" },
+    ]);
   });
 
   test("clicking a sign-up link sends sign_up_click with its location", async ({ page }) => {
