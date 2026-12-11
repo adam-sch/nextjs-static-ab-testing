@@ -1,4 +1,10 @@
+import { existsSync } from "node:fs";
 import { defineConfig, devices } from "@playwright/test";
+
+// Local runs read FLAGS_SECRET from .env.local, as `next start` does, so
+// tests can sign Flags Explorer overrides with the same secret. CI sets it
+// in the environment.
+if (existsSync(".env.local")) process.loadEnvFile(".env.local");
 
 // The suite runs against the production server (`next start`), so build
 // first: `pnpm build && pnpm test:e2e`. A dedicated port keeps it from
@@ -29,5 +35,13 @@ export default defineConfig({
     url: baseURL,
     reuseExistingServer: false,
     timeout: 60_000,
+    // `next start` is a production server, where ?variant= is off unless
+    // explicitly allowed. lib/qa-override.test.ts covers the production rule.
+    env: {
+      ...(Object.fromEntries(
+        Object.entries(process.env).filter(([, value]) => value !== undefined),
+      ) as Record<string, string>),
+      ALLOW_VARIANT_OVERRIDE: "true",
+    },
   },
 });

@@ -20,6 +20,8 @@ After the visitor allows analytics, the browser:
 
 Tag Manager processes events pushed before it loaded, so nothing is lost while it downloads. If the visitor later rejects analytics from **Cookie settings** in the footer, the site pushes a Consent Mode update that denies `analytics_storage`, deletes the `_ga` cookies, and stops pushing events. Tag Manager is not loaded on later pages.
 
+A browser that has forced a variant, with `?variant=` or Flags Explorer, sends no events for the rest of its session, even with consent. The proxy marks it with the `acme_qa` session cookie. QA visits never reach the results.
+
 [ADR 5](adr/0005-load-tag-manager-only-after-consent.md) explains why Tag Manager is not loaded before consent, even with Consent Mode.
 
 ## Events

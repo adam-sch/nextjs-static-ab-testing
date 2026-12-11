@@ -8,7 +8,9 @@ import {
   parseGtmId,
   pushToDataLayer,
 } from "@/lib/analytics";
+import { readCookie } from "@/lib/consent";
 import { useConsent } from "@/lib/consent-store";
+import { QA_COOKIE } from "@/lib/qa-override";
 
 const gtmId = parseGtmId(process.env.NEXT_PUBLIC_GTM_ID);
 
@@ -79,6 +81,8 @@ export function Analytics() {
       const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
       if (!(link instanceof HTMLAnchorElement)) return;
       const url = new URL(link.href, location.href);
+      // QA views with forced variants are not counted.
+      if (readCookie(document.cookie, QA_COOKIE)) return;
       if (url.origin === location.origin && url.pathname === "/signup") {
         pushToDataLayer({ event: "sign_up_click", cta_location: ctaLocation(link) });
       }
