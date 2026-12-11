@@ -56,6 +56,14 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Create a signing secret for this run
+        # The build signs the prerendered variant codes and the server signs
+        # each visitor's code, so both steps need the same FLAGS_SECRET.
+        run: |
+          secret=$(node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))")
+          echo "::add-mask::$secret"
+          echo "FLAGS_SECRET=$secret" >> "$GITHUB_ENV"
+
       - name: Build
         run: pnpm build
 
