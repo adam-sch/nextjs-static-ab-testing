@@ -43,6 +43,10 @@ jobs:
     name: Build and end-to-end tests
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      # A made-up container ID, so the build includes the Tag Manager loader.
+      # The tests answer every Google request locally; nothing reaches Google.
+      NEXT_PUBLIC_GTM_ID: GTM-TEST000
     steps:
       - uses: actions/checkout@v7
 
