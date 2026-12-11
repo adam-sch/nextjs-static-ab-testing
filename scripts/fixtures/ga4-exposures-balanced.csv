@@ -1,0 +1,15 @@
+# ----------------------------------------
+# Example data for tests: made-up counts, not results from a real site.
+# Acme Cloud experiments
+# Start date: 20270101
+# End date: 20270131
+# ----------------------------------------
+
+Experiment ID,Variant ID,Event count
+hero-headline,a,4512
+hero-headline,b,4488
+cta-layout,two-buttons,4470
+cta-layout,one-button,4530
+holdout,included,9000
+holdout,held-out,1003
+,,28003

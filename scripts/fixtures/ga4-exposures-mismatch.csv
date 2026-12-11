@@ -1,0 +1,10 @@
+# ----------------------------------------
+# Example data for tests: made-up counts, not results from a real site.
+# The CTA layout counts are skewed on purpose, to show a mismatch.
+# ----------------------------------------
+
+Experiment ID,Variant ID,Event count
+hero-headline,a,4512
+hero-headline,b,4488
+cta-layout,two-buttons,4700
+cta-layout,one-button,4300
