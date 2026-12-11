@@ -4,10 +4,12 @@
 
 A/B testing on statically rendered Next.js marketing pages: variants that are prerendered and cached, so visitors get no flicker and no extra server work.
 
-This repository is being built in phases. Phase 1, a fully static landing page for a fictional product called **Acme Cloud**, is in place. Experiments start in Phase 2; see the [roadmap](#roadmap).
+The demo is a landing page for a fictional product called **Acme Cloud**, running two experiments. The repository is being built in phases: the static page (Phase 1) and the experiments with sticky, prerendered variants (Phase 2) are in place. Consent-gated exposure events, QA overrides and analysis tools come next; see the [roadmap](#roadmap).
 
 ## What it demonstrates
 
+- **Experiments without flicker or per-request rendering.** `proxy.ts` assigns the visitor's variants before the page renders and rewrites to one of the prerendered combinations, using the Flags SDK's precompute pattern. The variant is in the first byte of HTML, and the page is still served from cache.
+- **Sticky, deterministic bucketing.** A SHA-256 hash of the experiment key and a random first-party visitor ID picks the variant, so a visitor sees the same variant on every visit without the assignment being stored. Weights can change without reshuffling visitors, and a switch can delay bucketing until analytics consent.
 - **A marketing page that stays static.** Next.js 16 App Router with Cache Components, and `ensureStatic = "navigation"` on each page, so the build fails if anything starts rendering per request.
 - **Tests that prove it.** Playwright checks the prerender manifest, that the server returns the prerendered HTML byte for byte, and the cache headers.
 - **Components ready for variants.** The hero headline and the CTA area (one or two buttons) are driven entirely by props, so an experiment only has to choose which props to pass.
@@ -17,43 +19,52 @@ This repository is being built in phases. Phase 1, a fully static landing page f
 
 ## Architecture
 
-### Request flow today
-
-Every request for a page is answered with HTML generated at build time.
+### Request flow
 
 ```mermaid
 flowchart LR
   subgraph build["next build"]
-    page["app/page.tsx<br/>ensureStatic = 'navigation'"] --> html[("Prerendered HTML<br/>.next/server/app/index.html")]
+    perms["generatePermutations<br/>2 headlines x 2 CTA layouts"] --> html[("4 prerendered pages<br/>/[code]")]
   end
-  browser["Browser"] -->|"GET /"| server["next start or CDN"]
-  server -->|"x-nextjs-cache: HIT"| html
+  browser["Browser"] -->|"GET /<br/>cookie: acme_vid"| proxy["proxy.ts"]
+  proxy -->|"1. read or create visitor ID<br/>2. bucket into each experiment<br/>3. sign the result as a code"| rewrite["rewrite to /[code]<br/>(URL stays /)"]
+  rewrite -->|"x-nextjs-cache: HIT"| html
 ```
 
-### Request flow with experiments (Phase 2)
+1. `proxy.ts` runs for `/` only. It reads the `acme_vid` cookie, or creates a random ID and sets the cookie on the response.
+2. Each running experiment hashes `<experiment key>:<visitor ID>` into a number in [0, 1) and picks the variant whose slice of that range contains it.
+3. The Flags SDK encodes the chosen variants into a short code signed with `FLAGS_SECRET`, and the proxy rewrites the request to `/<code>`.
+4. `next build` prerendered every combination of variants, so the rewritten request is answered from cache with the variants already in the HTML.
 
-Experiments are not part of the code yet. The plan is to keep the page static by choosing the variant before the page renders:
+### Experiments
 
-1. `proxy.ts` reads or sets a visitor ID cookie.
-2. It buckets the visitor into each running experiment and encodes the result into a short code.
-3. It rewrites the request to a route for that code, such as `/[code]`.
-4. Every combination of variants is prerendered at build time, so the rewritten request is still served from cache.
+| Key | Variants (weight) | Control | Primary metric |
+| --- | --- | --- | --- |
+| `hero-headline` | A: "Ship web apps without managing servers" (50), B: "Push your code. Acme Cloud runs it." (50) | A | `sign_up_click` |
+| `cta-layout` | Two buttons: trial and features (50), one button: trial only (50) | Two buttons | `sign_up_click` |
 
-Tracking: [Phase 2 issue](https://github.com/adam-sch/nextjs-static-ab-testing/issues/2).
+Experiments are defined in [`experiments.ts`](experiments.ts) with a key, variants and weights, a status (`draft`, `running` or `stopped`), start and end dates, and a primary metric. Visitors of an experiment that is not running, or without a visitor ID, see the control. A unit test validates every experiment's config.
+
+To add an experiment: define it in `experiments.ts`, add its variant copy to `content/landing.ts`, wrap it with `experimentFlag` in `flags.ts` and append it to `precomputeFlags`, then read it in `app/[code]/page.tsx`. Each variant multiplies the number of prerendered pages.
 
 ### Key decisions
 
 - [ADR 1: Serve the landing page as fully static output](docs/adr/0001-fully-static-landing-page.md)
 - [ADR 2: Self-host fonts with next/font/local](docs/adr/0002-self-hosted-fonts.md)
+- [ADR 3: Choose variants in the proxy and serve prerendered permutations](docs/adr/0003-precompute-variants-in-the-proxy.md), including why a CDN in front of a self-hosted deployment must not cache `/`
+- [ADR 4: A first-party visitor ID cookie, with a switch to wait for consent](docs/adr/0004-visitor-id-cookie-and-consent.md), including how to change weights without reshuffling visitors
 
 ### Project layout
 
 | Path | What it holds |
 | --- | --- |
-| `app/` | Routes: the landing page (`/`) and a placeholder sign-up page (`/signup`) that the CTAs point to |
+| `proxy.ts` | Visitor ID, bucketing and the rewrite to a prerendered variant |
+| `experiments.ts` | Typed experiment config |
+| `flags.ts` | The experiments as Flags SDK flags, and the list the proxy precomputes |
+| `app/` | Routes: the landing page (`app/[code]`, served at `/` through the proxy) and a placeholder sign-up page (`/signup`) that the CTAs point to |
 | `components/` | Page sections and the prop-driven `HeroHeadline`, `CtaGroup` and `ButtonLink` |
-| `content/landing.ts` | Typed copy and sample data for the page |
-| `lib/` | Font setup and small helpers |
+| `content/landing.ts` | Typed copy and sample data for the page, including each variant's copy |
+| `lib/` | Bucketing, assignment, the visitor ID and consent helpers, font setup and small helpers |
 | `e2e/` | Playwright specs and shared fixtures |
 | `docs/adr/` | Architecture decision records |
 
@@ -63,14 +74,18 @@ Requirements: Node.js 26, the current LTS (see `.nvmrc`), and pnpm 10 (pinned in
 
 ```bash
 pnpm install
+cp .env.example .env.local
+# Fill in FLAGS_SECRET in .env.local; the command to generate one is in the file.
 pnpm dev        # http://localhost:3000
 ```
 
-No environment variables are needed for the app at this stage. The Playwright suite reads one optional variable:
-
 | Variable | Default | Used by |
 | --- | --- | --- |
+| `FLAGS_SECRET` | none, required outside Vercel | Signing the variant codes. The build and the server must use the same value. |
+| `EXPERIMENTS_WAIT_FOR_CONSENT` | unset | Set to `true` to wait for analytics consent before bucketing ([ADR 4](docs/adr/0004-visitor-id-cookie-and-consent.md)) |
 | `E2E_PORT` | `3210` | Port that Playwright starts `next start` on |
+
+To see a particular variant locally, delete the `acme_vid` cookie and reload until it changes. The `/<code>` URLs of all four combinations are the `/[code]` entries in `.next/prerender-manifest.json` after a build.
 
 ## Tests and CI
 
@@ -82,9 +97,16 @@ No environment variables are needed for the app at this stage. The Playwright su
 | `pnpm build` | Production build |
 | `pnpm test:e2e` | Playwright against `next start`; run `pnpm build` first |
 
+Tests worth knowing about:
+
+- **Distribution** (`lib/bucketing.test.ts`): 2,000 fixed visitor IDs split within four standard deviations of the weights for 50/50, 70/20/10 and 90/10. Changing 50/50 to 60/40 moves only visitors from B to A.
+- **Sticky** (`e2e/experiments.spec.ts`): a new visitor sees the same headline and CTA layout across 10 reloads, and keeps the same cookie.
+- **Every combination** (`e2e/experiments.spec.ts`): each of the four combinations is in the initial HTML and passes axe.
+- **Static** (`e2e/static.spec.ts`): every permutation is complete static output in the build, and `/` returns one of them byte for byte from cache.
+
 Every Playwright test fails if the page logs a console error or throws an uncaught exception.
 
-[CI](.github/workflows/ci.yml) runs on every pull request and on pushes to `main`, in two parallel jobs: typecheck, lint and unit tests; then build and Playwright. The Playwright HTML report is uploaded as a workflow artifact.
+[CI](.github/workflows/ci.yml) runs on every pull request and on pushes to `main`, in two parallel jobs: typecheck, lint and unit tests; then build and Playwright. The build job generates a fresh `FLAGS_SECRET` for each run. The Playwright HTML report is uploaded as a workflow artifact.
 
 ## Roadmap
 
