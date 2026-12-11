@@ -104,6 +104,42 @@ test.describe("every combination of variants", () => {
         expect(html.includes(`>${secondary}<`)).toBe(assignment.ctaLayout === "two-buttons");
       });
 
+      test("loads with no layout shift, even with the consent banner", async ({ page }) => {
+        // Start with no consent choice, so the banner appears after hydration.
+        await page.context().clearCookies({ name: "acme_consent" });
+        await page.addInitScript(() => {
+          const shifts: { value: number; nodes: string[] }[] = [];
+          (window as unknown as { __shifts: typeof shifts }).__shifts = shifts;
+          new PerformanceObserver((list) => {
+            for (const entry of list.getEntries() as unknown as {
+              value: number;
+              sources?: { node?: Node | null }[];
+            }[]) {
+              shifts.push({
+                value: entry.value,
+                nodes: (entry.sources ?? []).map((source) => source.node?.nodeName ?? "?"),
+              });
+            }
+          }).observe({ type: "layout-shift", buffered: true });
+        });
+
+        await page.goto("/");
+        await expect(page.getByRole("region", { name: "Cookies on this demo" })).toBeVisible();
+        await page.evaluate(async () => {
+          await document.fonts.ready;
+          await Promise.all(
+            Array.from(document.images, (image) => image.decode().catch(() => undefined)),
+          );
+          // Two frames, so any shift from the last change has been reported.
+          await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        });
+
+        const shifts = await page.evaluate(
+          () => (window as unknown as { __shifts: { value: number; nodes: string[] }[] }).__shifts,
+        );
+        expect(shifts).toEqual([]);
+      });
+
       test("renders its headline and CTA layout with no accessibility violations", async ({
         page,
       }) => {
