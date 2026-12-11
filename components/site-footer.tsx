@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { CookieSettingsButton } from "@/components/cookie-settings-button";
 import type { NavLink } from "@/components/site-header";
 import { Wordmark } from "@/components/wordmark";
 
@@ -27,6 +28,9 @@ export function SiteFooter({ links, disclaimer }: SiteFooterProps) {
                 </Link>
               </li>
             ))}
+            <li>
+              <CookieSettingsButton className="cursor-pointer rounded-sm font-heading text-sm font-medium text-ink underline-offset-4 hover:underline" />
+            </li>
           </ul>
         </nav>
       </div>
