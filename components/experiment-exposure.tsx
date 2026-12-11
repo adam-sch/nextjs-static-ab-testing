@@ -5,7 +5,9 @@ import { experiments, holdout } from "@/experiments";
 import { type Assignment, SENT_EXPOSURES_KEY, planExposures, pushToDataLayer } from "@/lib/analytics";
 import { isRunning } from "@/lib/assignment";
 import type { ConsentState } from "@/lib/consent";
+import { readCookie } from "@/lib/consent";
 import { useConsent } from "@/lib/consent-store";
+import { QA_COOKIE } from "@/lib/qa-override";
 import { waitForConsentFromEnv } from "@/lib/visitor";
 
 /**
@@ -16,6 +18,9 @@ import { waitForConsentFromEnv } from "@/lib/visitor";
  * Visitors in the experiments also report `holdout: included`, and held-out
  * visitors report only `holdout: held-out`, so the two groups can be
  * compared.
+ *
+ * QA views, where variants were forced (see lib/qa-override.ts), send
+ * nothing.
  *
  * Exceptions, where the visitor sees control without being assigned to it:
  *
@@ -33,6 +38,7 @@ export function ExperimentExposure({ assignments }: { assignments: readonly Assi
     consentAtLoad.current ??= consent;
 
     if (consent !== "granted") return;
+    if (readCookie(document.cookie, QA_COOKIE)) return;
     if (waitForConsentFromEnv() && consentAtLoad.current !== "granted") return;
 
     const now = new Date();
