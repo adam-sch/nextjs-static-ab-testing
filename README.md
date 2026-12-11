@@ -15,6 +15,7 @@ The demo is a landing page for a fictional product called **Acme Cloud**, runnin
 - **Experiments without flicker or per-request rendering.** `proxy.ts` assigns the visitor's variants before the page renders and rewrites to one of the prerendered combinations, using the Flags SDK's precompute pattern. The variant is in the first byte of HTML, and the page is still served from cache.
 - **Sticky, deterministic bucketing.** A SHA-256 hash of the experiment key and a random first-party visitor ID picks the variant, so a visitor sees the same variant on every visit without the assignment being stored. Weights can change without reshuffling visitors, and a switch can delay bucketing until analytics consent.
 - **Analytics only after consent.** A consent banner offers allowing and rejecting analytics as equal choices. Before the visitor allows analytics, nothing is pushed to the `dataLayer` and no request reaches Google; a Playwright test proves it. After they allow it, Tag Manager loads with Consent Mode, and `experiment_exposure` and `sign_up_click` events reach GA4. See [docs/analytics.md](docs/analytics.md) for the Tag Manager and GA4 setup.
+- **Weights without a deploy.** With a Global Config (formerly Edge Config) connection string, the proxy reads each experiment's weights from it on every request, so a variant can be ramped up or switched off without rebuilding. Anything that would change the prerendered pages stays in the code ([ADR 7](docs/adr/0007-weights-from-global-config.md)).
 - **Honest analysis.** `pnpm srm` runs a chi-square sample ratio mismatch check on a GA4 export against the configured weights. [docs/reading-results.md](docs/reading-results.md) covers sample size, why not to stop early, when a result is noise, and what this demo cannot show.
 - **A marketing page that stays static.** Next.js 16 App Router with Cache Components, and `ensureStatic = "navigation"` on each page, so the build fails if anything starts rendering per request.
 - **Tests that prove it.** Playwright checks the prerender manifest, that the server returns the prerendered HTML byte for byte, the cache headers, and that no variant causes a layout shift.
@@ -42,6 +43,7 @@ flowchart TD
   vid --> hold{"In the 10% holdout?"}
   hold -- yes --> control["All controls"]
   hold -- no --> bucket["Hash key:visitorId<br/>into each running experiment"]
+  gc[("Global Config<br/>experiment-weights<br/>(optional)")] -.->|weights| bucket
   noid --> control
   bucket --> qa
   control --> qa{"QA override?<br/>?variant= or Flags Explorer"}
@@ -54,10 +56,11 @@ flowchart TD
 
 1. `proxy.ts` runs for `/` only. Known bots, and visitors who have not allowed analytics when [bucketing waits for consent](docs/adr/0004-visitor-id-cookie-and-consent.md), get no visitor ID and see the controls.
 2. Everyone else gets the `acme_vid` cookie: the proxy reads it, or creates a random ID and sets it on the response.
-3. The holdout and each running experiment hash `<key>:<visitor ID>` into a number in [0, 1) and pick the variant whose slice of that range contains it. Held-out visitors see only the controls.
-4. A `?variant=` parameter or a Flags Explorer override replaces the computed values, and marks the browser as a QA browser for the session.
-5. The Flags SDK encodes the values into a short code signed with `FLAGS_SECRET`, and the proxy rewrites the request to `/<code>`.
-6. `next build` prerendered every possible combination, so the rewritten request is answered from cache with the variants already in the HTML.
+3. If a Global Config connection string is set, the proxy reads the weight overrides once ([ADR 7](docs/adr/0007-weights-from-global-config.md)).
+4. The holdout and each running experiment hash `<key>:<visitor ID>` into a number in [0, 1) and pick the variant whose slice of that range contains it. Held-out visitors see only the controls.
+5. A `?variant=` parameter or a Flags Explorer override replaces the computed values, and marks the browser as a QA browser for the session.
+6. The Flags SDK encodes the values into a short code signed with `FLAGS_SECRET`, and the proxy rewrites the request to `/<code>`.
+7. `next build` prerendered every possible combination, so the rewritten request is answered from cache with the variants already in the HTML.
 
 ### After the page loads
 
@@ -109,6 +112,8 @@ To add an experiment:
 2. Add its variant copy to `content/landing.ts`.
 3. Wrap it with `experimentFlag` in `flags.ts` and add it to `precomputeFlags` before `holdoutFlag`, then read it in `app/[code]/page.tsx`.
 
+To change weights without a deploy, set `GLOBAL_CONFIG` to a Global Config connection string and store an `experiment-weights` item, such as `{ "hero-headline": { "a": 90, "b": 10 } }`. Each override must name exactly the experiment's variants; anything invalid is ignored and logged, and a failed or slow read falls back to `experiments.ts`.
+
 Each variant multiplies the number of prerendered pages. Today there are 5: four combinations, plus the all-control page for the holdout.
 
 ### Forcing a variant (QA)
@@ -126,6 +131,7 @@ Either way, the proxy marks the browser with a session cookie (`acme_qa`), and t
 - [ADR 4: A first-party visitor ID cookie, with a switch to wait for consent](docs/adr/0004-visitor-id-cookie-and-consent.md), including how to change weights without reshuffling visitors
 - [ADR 5: Load Tag Manager only after analytics consent](docs/adr/0005-load-tag-manager-only-after-consent.md)
 - [ADR 6: A global holdout, and control for known bots](docs/adr/0006-holdout-and-bots.md)
+- [ADR 7: Read experiment weights from Global Config](docs/adr/0007-weights-from-global-config.md)
 
 ### Project layout
 
@@ -137,8 +143,8 @@ Either way, the proxy marks the browser with a session cookie (`acme_qa`), and t
 | `app/` | Routes: the landing page (`app/[code]`, served at `/` through the proxy) and a placeholder sign-up page (`/signup`) that the CTAs point to |
 | `components/` | Page sections, the prop-driven `HeroHeadline`, `CtaGroup` and `ButtonLink`, and the client components for consent (`ConsentBanner`), Tag Manager (`Analytics`) and exposure events (`ExperimentExposure`) |
 | `content/landing.ts` | Typed copy and sample data for the page, including each variant's copy |
-| `lib/` | Bucketing, assignment, the visitor ID, consent and `dataLayer` helpers, font setup and small helpers |
-| `e2e/` | Playwright specs and shared fixtures |
+| `lib/` | Bucketing, assignment, weight overrides, the visitor ID, consent and `dataLayer` helpers, font setup and small helpers |
+| `e2e/` | Playwright specs, shared fixtures, and in `e2e/support/` a fake Global Config server |
 | `docs/adr/` | Architecture decision records |
 | `docs/analytics.md` | The events, and how to set up Tag Manager and GA4 for them |
 | `docs/reading-results.md` | How to read results, and the limits of this demo |
@@ -160,8 +166,9 @@ pnpm dev        # http://localhost:3000
 | `FLAGS_SECRET` | none, required outside Vercel | Signing the variant codes. The build and the server must use the same value. |
 | `NEXT_PUBLIC_GTM_ID` | unset | Google Tag Manager container ID. Tag Manager loads only after analytics consent. Read at build time. |
 | `NEXT_PUBLIC_EXPERIMENTS_WAIT_FOR_CONSENT` | unset | Set to `true` to wait for analytics consent before bucketing ([ADR 4](docs/adr/0004-visitor-id-cookie-and-consent.md)). Read at build time. |
+| `GLOBAL_CONFIG` | unset | Global Config (formerly Edge Config) connection string for weight overrides ([ADR 7](docs/adr/0007-weights-from-global-config.md)). `EDGE_CONFIG` also works. Read at request time. |
 | `ALLOW_VARIANT_OVERRIDE` | unset | Set to `true` to allow `?variant=` on a production build that is not on Vercel, such as a staging server. Never honored on a Vercel production deployment. Read at request time. |
-| `E2E_PORT` | `3210` | Port that Playwright starts `next start` on |
+| `E2E_PORT` | `3210` | Port that Playwright starts `next start` on. The next two ports run a second server with weight overrides and a fake Global Config. |
 
 To see a particular variant locally, delete the `acme_vid` cookie and reload until it changes. The `/<code>` URLs of all five pages are the `/[code]` entries in `.next/prerender-manifest.json` after a build.
 
@@ -185,6 +192,7 @@ Tests worth knowing about:
 - **Static** (`e2e/static.spec.ts`): every permutation is complete static output in the build, and `/` returns one of them byte for byte from cache.
 - **Consent** (`e2e/analytics.spec.ts`): no `dataLayer` push, no Google request and no `_ga` cookie before consent or after rejecting. Allowing analytics sends each exposure once per session and loads Tag Manager.
 - **QA** (`e2e/qa.spec.ts`): `?variant=` and a Flags Explorer override force variants and send no analytics events, and the discovery endpoint rejects requests without an access proof.
+- **Weight overrides** (`lib/weights.test.ts`, `lib/weight-source.test.ts`, `e2e/weights.spec.ts`): overrides that name the wrong variants or bad weights are ignored, a failed or slow read falls back to `experiments.ts`, and a second server reading a fake Global Config puts every visitor in the overridden variants.
 - **No flicker** (`e2e/experiments.spec.ts`): each combination loads with no layout shift, while the consent banner appears.
 
 Every Playwright test fails if the page logs a console error or throws an uncaught exception.
@@ -204,7 +212,7 @@ The repository was built in five phases, each tracked in an issue:
 ## What I'd do next
 
 - **Deploy it and measure.** Put it on Vercel, check that `/` is served from the edge cache in every region, and measure Core Web Vitals from real visits for each variant.
-- **Manage experiments outside the code.** Read weights and status from Edge Config or a flags provider through a Flags SDK adapter, so an experiment can be stopped without a deploy. Weights would still be read at request time, so the prerendered pages would not change.
+- **Stop experiments outside the code.** Weights already come from Global Config. Moving status there too would need the browser to learn whether an experiment is running from the page itself, for example as another precomputed value, so that exposures stay accurate.
 - **Sequential testing.** Replace the fixed-horizon reading in [docs/reading-results.md](docs/reading-results.md) with a sequential test, so results can be checked while an experiment runs without inflating false positives.
 - **Per-visitor analysis.** Export GA4 to BigQuery and analyze conversions per visitor rather than per event, including the holdout comparison.
 
