@@ -1,22 +1,42 @@
 import type { CtaGroupProps } from "@/components/cta-group";
 import type { HeroHeadlineProps } from "@/components/hero-headline";
+import type { CtaLayoutVariant, HeroHeadlineVariant } from "@/experiments";
 
 // Copy and sample data for the Acme Cloud landing page. Acme Cloud and every
 // company named here are fictional.
 
 export const signupHref = "/signup";
 
-export const heroHeadline = {
-  eyebrow: "Cloud platform for product teams",
-  headline: "Ship web apps without managing servers",
-  subhead:
-    "Acme Cloud builds and deploys your app on every push, gives each pull request its own preview, and puts logs, metrics and costs in one dashboard.",
-} satisfies HeroHeadlineProps;
+/** Hero copy for each variant of the hero headline experiment. */
+export const heroHeadlineVariants = {
+  a: {
+    eyebrow: "Cloud platform for product teams",
+    headline: "Ship web apps without managing servers",
+    subhead:
+      "Acme Cloud builds and deploys your app on every push, gives each pull request its own preview, and puts logs, metrics and costs in one dashboard.",
+  },
+  b: {
+    eyebrow: "Cloud platform for product teams",
+    headline: "Push your code. Acme Cloud runs it.",
+    subhead:
+      "Acme Cloud builds and deploys your app on every push, gives each pull request its own preview, and puts logs, metrics and costs in one dashboard.",
+  },
+} satisfies Record<HeroHeadlineVariant, HeroHeadlineProps>;
 
-export const heroCta = {
-  primary: { label: "Start free trial", href: signupHref },
-  secondary: { label: "Explore features", href: "/#features" },
-} satisfies CtaGroupProps;
+/** Hero calls to action for each variant of the CTA layout experiment. */
+export const heroCtaVariants = {
+  "two-buttons": {
+    primary: { label: "Start free trial", href: signupHref },
+    secondary: { label: "Explore features", href: "/#features" },
+  },
+  "one-button": {
+    primary: { label: "Start free trial", href: signupHref },
+  },
+} satisfies Record<CtaLayoutVariant, CtaGroupProps>;
+
+/** The control copy: what visitors see when no experiment applies. */
+export const heroHeadline = heroHeadlineVariants.a;
+export const heroCta = heroCtaVariants["two-buttons"];
 
 export const heroImage = {
   src: "/images/hero-console.png",

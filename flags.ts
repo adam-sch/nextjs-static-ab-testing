@@ -1,0 +1,57 @@
+import { flag } from "flags/next";
+import {
+  ctaLayoutExperiment,
+  type Experiment,
+  heroHeadlineExperiment,
+} from "@/experiments";
+import { assignVariant } from "@/lib/assignment";
+import { VISITOR_ID_COOKIE, parseVisitorId } from "@/lib/visitor-id";
+
+/** What a flag's decide function knows about the request. */
+export type Entities = {
+  visitor?: { id: string };
+};
+
+/**
+ * The SDK types `options` with a conditional type that TypeScript cannot
+ * resolve while the variant id type is still generic. Every variant is a
+ * `{ value, label }` object, which the SDK accepts for string values.
+ */
+type FlagOptions<Id extends string> = NonNullable<
+  Parameters<typeof flag<Id, Entities>>[0]["options"]
+>;
+
+/**
+ * Turns an experiment into a Flags SDK flag. The options list every variant,
+ * which is what lets generatePermutations prerender each one, and decide runs
+ * the deterministic bucketing in lib/assignment.ts.
+ */
+function experimentFlag<Id extends string>(experiment: Experiment<Id>) {
+  return flag<Id, Entities>({
+    key: experiment.key,
+    description: experiment.hypothesis,
+    options: experiment.variants.map((variant) => ({
+      value: variant.id,
+      label: variant.label,
+    })) as FlagOptions<Id>,
+    defaultValue: experiment.control,
+    // proxy.ts passes the visitor in directly (it may have only just created
+    // the ID). This identify covers any other caller, such as Flags Explorer.
+    identify({ cookies }) {
+      const id = parseVisitorId(cookies.get(VISITOR_ID_COOKIE)?.value);
+      return id ? { visitor: { id } } : {};
+    },
+    decide({ entities }) {
+      return assignVariant(experiment, entities?.visitor?.id);
+    },
+  });
+}
+
+export const heroHeadlineFlag = experimentFlag(heroHeadlineExperiment);
+export const ctaLayoutFlag = experimentFlag(ctaLayoutExperiment);
+
+/**
+ * The flags resolved in proxy.ts and encoded into the URL. Their order is
+ * part of the encoding, so append new flags at the end.
+ */
+export const precomputeFlags = [heroHeadlineFlag, ctaLayoutFlag] as const;
