@@ -4,14 +4,15 @@
 
 A/B testing on statically rendered Next.js marketing pages: variants that are prerendered and cached, so visitors get no flicker and no extra server work.
 
-The demo is a landing page for a fictional product called **Acme Cloud**, running two experiments. The repository is being built in phases: the static page (Phase 1) and the experiments with sticky, prerendered variants (Phase 2) are in place. Consent-gated exposure events, QA overrides and analysis tools come next; see the [roadmap](#roadmap).
+The demo is a landing page for a fictional product called **Acme Cloud**, running two experiments. The repository is being built in phases. The static page (Phase 1), the experiments with sticky, prerendered variants (Phase 2), and consent-gated exposure events (Phase 3) are in place. QA overrides and analysis tools come next; see the [roadmap](#roadmap).
 
 ## What it demonstrates
 
 - **Experiments without flicker or per-request rendering.** `proxy.ts` assigns the visitor's variants before the page renders and rewrites to one of the prerendered combinations, using the Flags SDK's precompute pattern. The variant is in the first byte of HTML, and the page is still served from cache.
 - **Sticky, deterministic bucketing.** A SHA-256 hash of the experiment key and a random first-party visitor ID picks the variant, so a visitor sees the same variant on every visit without the assignment being stored. Weights can change without reshuffling visitors, and a switch can delay bucketing until analytics consent.
+- **Analytics only after consent.** A consent banner offers allowing and rejecting analytics as equal choices. Before the visitor allows analytics, nothing is pushed to the `dataLayer` and no request reaches Google; a Playwright test proves it. After they allow it, Tag Manager loads with Consent Mode, and `experiment_exposure` and `sign_up_click` events reach GA4. See [docs/analytics.md](docs/analytics.md) for the Tag Manager and GA4 setup.
 - **A marketing page that stays static.** Next.js 16 App Router with Cache Components, and `ensureStatic = "navigation"` on each page, so the build fails if anything starts rendering per request.
-- **Tests that prove it.** Playwright checks the prerender manifest, that the server returns the prerendered HTML byte for byte, and the cache headers.
+- **Tests that prove it.** Playwright checks the prerender manifest, that the server returns the prerendered HTML byte for byte, the cache headers, and that no variant causes a layout shift.
 - **Components ready for variants.** The hero headline and the CTA area (one or two buttons) are driven entirely by props, so an experiment only has to choose which props to pass.
 - **Accessibility, checked in CI.** axe (WCAG 2.2 A/AA and best-practice rules) on every route at desktop and phone widths, a tested skip link and focus ring, the full `jsx-a11y` recommended lint rules, and a palette whose text colors meet AA contrast.
 - **Performance basics.** Every section is a Server Component. Fonts are self-hosted through `next/font` with fallback metrics, and the hero image goes through `next/image` with a responsive `srcset`.
@@ -53,6 +54,7 @@ To add an experiment: define it in `experiments.ts`, add its variant copy to `co
 - [ADR 2: Self-host fonts with next/font/local](docs/adr/0002-self-hosted-fonts.md)
 - [ADR 3: Choose variants in the proxy and serve prerendered permutations](docs/adr/0003-precompute-variants-in-the-proxy.md), including why a CDN in front of a self-hosted deployment must not cache `/`
 - [ADR 4: A first-party visitor ID cookie, with a switch to wait for consent](docs/adr/0004-visitor-id-cookie-and-consent.md), including how to change weights without reshuffling visitors
+- [ADR 5: Load Tag Manager only after analytics consent](docs/adr/0005-load-tag-manager-only-after-consent.md)
 
 ### Project layout
 
@@ -62,11 +64,12 @@ To add an experiment: define it in `experiments.ts`, add its variant copy to `co
 | `experiments.ts` | Typed experiment config |
 | `flags.ts` | The experiments as Flags SDK flags, and the list the proxy precomputes |
 | `app/` | Routes: the landing page (`app/[code]`, served at `/` through the proxy) and a placeholder sign-up page (`/signup`) that the CTAs point to |
-| `components/` | Page sections and the prop-driven `HeroHeadline`, `CtaGroup` and `ButtonLink` |
+| `components/` | Page sections, the prop-driven `HeroHeadline`, `CtaGroup` and `ButtonLink`, and the client components for consent (`ConsentBanner`), Tag Manager (`Analytics`) and exposure events (`ExperimentExposure`) |
 | `content/landing.ts` | Typed copy and sample data for the page, including each variant's copy |
-| `lib/` | Bucketing, assignment, the visitor ID and consent helpers, font setup and small helpers |
+| `lib/` | Bucketing, assignment, the visitor ID, consent and `dataLayer` helpers, font setup and small helpers |
 | `e2e/` | Playwright specs and shared fixtures |
 | `docs/adr/` | Architecture decision records |
+| `docs/analytics.md` | The events, and how to set up Tag Manager and GA4 for them |
 
 ## Running it locally
 
@@ -104,6 +107,8 @@ Tests worth knowing about:
 - **Sticky** (`e2e/experiments.spec.ts`): a new visitor sees the same headline and CTA layout across 10 reloads, and keeps the same cookie.
 - **Every combination** (`e2e/experiments.spec.ts`): each of the four combinations is in the initial HTML and passes axe.
 - **Static** (`e2e/static.spec.ts`): every permutation is complete static output in the build, and `/` returns one of them byte for byte from cache.
+- **Consent** (`e2e/analytics.spec.ts`): no `dataLayer` push, no Google request and no `_ga` cookie before consent or after rejecting. Allowing analytics sends each exposure once per session and loads Tag Manager.
+- **No flicker** (`e2e/experiments.spec.ts`): each combination loads with no layout shift, while the consent banner appears.
 
 Every Playwright test fails if the page logs a console error or throws an uncaught exception.
 
