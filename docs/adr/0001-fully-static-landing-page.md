@@ -14,9 +14,9 @@ The experiments planned for this repo must not change that. Choosing a variant h
 ## Decision
 
 - Keep Cache Components on (`cacheComponents: true`, the `create-next-app` default in 16.4+).
-- Export `ensureStatic = "navigation"` from each marketing page (`app/page.tsx`, `app/signup/page.tsx`). This is the strictest level: the complete route, including the layouts above the page, must be produced at build time.
+- Export `ensureStatic = "navigation"` from each marketing page (`app/[code]/page.tsx`, which serves `/`, and `app/signup/page.tsx`). This is the strictest level: the complete route, including the layouts above the page, must be produced at build time.
 - Put page copy in a typed module (`content/landing.ts`) and pass it to the sections as props. There is no data fetching yet, so there is nothing to mark with `'use cache'`.
-- When experiments arrive, pick the variant in `proxy.ts` and rewrite to a prerendered route for that combination, instead of reading cookies or headers in components.
+- Pick experiment variants in `proxy.ts` and rewrite to a prerendered route for that combination, instead of reading cookies or headers in components. See [ADR 3](0003-precompute-variants-in-the-proxy.md).
 
 ## Consequences
 

@@ -7,6 +7,17 @@ import {
   logos,
 } from "../content/landing";
 import { expect, expectNoAxeViolations, test } from "./fixtures";
+import { useVisitor, visitorIdFor } from "./visitors";
+
+// These tests check the page itself, so they pin the visitor to the control
+// of every experiment. e2e/experiments.spec.ts covers the variants.
+test.beforeEach(async ({ context, baseURL }) => {
+  const controlVisitor = await visitorIdFor({
+    heroHeadline: "a",
+    ctaLayout: "two-buttons",
+  });
+  await useVisitor(context, baseURL, controlVisitor);
+});
 
 test.describe("landing page", () => {
   test.beforeEach(async ({ page }) => {
