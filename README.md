@@ -4,13 +4,14 @@
 
 A/B testing on statically rendered Next.js marketing pages: variants that are prerendered and cached, so visitors get no flicker and no extra server work.
 
-The demo is a landing page for a fictional product called **Acme Cloud**, running two experiments. The repository is being built in phases. The static page (Phase 1), the experiments with sticky, prerendered variants (Phase 2), and consent-gated exposure events (Phase 3) are in place. QA overrides and analysis tools come next; see the [roadmap](#roadmap).
+The demo is a landing page for a fictional product called **Acme Cloud**, running two experiments. The repository is being built in phases. Phases 1 to 4 are in place: the static page, the experiments with sticky, prerendered variants, consent-gated exposure events, QA overrides, a holdout, and analysis tools. See the [roadmap](#roadmap).
 
 ## What it demonstrates
 
 - **Experiments without flicker or per-request rendering.** `proxy.ts` assigns the visitor's variants before the page renders and rewrites to one of the prerendered combinations, using the Flags SDK's precompute pattern. The variant is in the first byte of HTML, and the page is still served from cache.
 - **Sticky, deterministic bucketing.** A SHA-256 hash of the experiment key and a random first-party visitor ID picks the variant, so a visitor sees the same variant on every visit without the assignment being stored. Weights can change without reshuffling visitors, and a switch can delay bucketing until analytics consent.
 - **Analytics only after consent.** A consent banner offers allowing and rejecting analytics as equal choices. Before the visitor allows analytics, nothing is pushed to the `dataLayer` and no request reaches Google; a Playwright test proves it. After they allow it, Tag Manager loads with Consent Mode, and `experiment_exposure` and `sign_up_click` events reach GA4. See [docs/analytics.md](docs/analytics.md) for the Tag Manager and GA4 setup.
+- **Honest analysis.** `pnpm srm` runs a chi-square sample ratio mismatch check on a GA4 export against the configured weights. [docs/reading-results.md](docs/reading-results.md) covers sample size, why not to stop early, when a result is noise, and what this demo cannot show.
 - **A marketing page that stays static.** Next.js 16 App Router with Cache Components, and `ensureStatic = "navigation"` on each page, so the build fails if anything starts rendering per request.
 - **Tests that prove it.** Playwright checks the prerender manifest, that the server returns the prerendered HTML byte for byte, the cache headers, and that no variant causes a layout shift.
 - **Components ready for variants.** The hero headline and the CTA area (one or two buttons) are driven entirely by props, so an experiment only has to choose which props to pass.
@@ -91,6 +92,8 @@ Either way, the proxy marks the browser with a session cookie (`acme_qa`), and t
 | `e2e/` | Playwright specs and shared fixtures |
 | `docs/adr/` | Architecture decision records |
 | `docs/analytics.md` | The events, and how to set up Tag Manager and GA4 for them |
+| `docs/reading-results.md` | How to read results, and the limits of this demo |
+| `scripts/srm-check.ts` | Sample ratio mismatch check for a GA4 export (`pnpm srm`) |
 
 ## Running it locally
 
@@ -122,9 +125,11 @@ To see a particular variant locally, delete the `acme_vid` cookie and reload unt
 | `pnpm test` | Vitest: logic tests in Node and component tests in jsdom with Testing Library |
 | `pnpm build` | Production build |
 | `pnpm test:e2e` | Playwright against `next start`; run `pnpm build` first |
+| `pnpm srm <export.csv>` | Sample ratio mismatch check on a GA4 export (see [docs/reading-results.md](docs/reading-results.md)) |
 
 Tests worth knowing about:
 
+- **SRM** (`lib/srm.test.ts`, `scripts/srm-check.test.ts`): p-values against standard chi-square table values, GA4 CSV parsing, and the script's exit codes on a balanced and a skewed example export.
 - **Distribution** (`lib/bucketing.test.ts`): 2,000 fixed visitor IDs split within four standard deviations of the weights for 50/50, 70/20/10 and 90/10. Changing 50/50 to 60/40 moves only visitors from B to A.
 - **Sticky** (`e2e/experiments.spec.ts`): a new visitor sees the same headline and CTA layout across 10 reloads, and keeps the same cookie.
 - **Every combination** (`e2e/experiments.spec.ts`): each of the four combinations is in the initial HTML and passes axe.
