@@ -59,7 +59,7 @@ Tracking: [Phase 2 issue](https://github.com/adam-sch/nextjs-static-ab-testing/i
 
 ## Running it locally
 
-Requirements: Node.js 22 (see `.nvmrc`) and pnpm 10 (pinned in `package.json` under `packageManager`; `corepack enable` will pick it up).
+Requirements: Node.js 26, the current LTS (see `.nvmrc`), and pnpm 10 (pinned in `package.json` under `packageManager`). Node.js 25 and later no longer bundle Corepack, so install it first: `npm install -g corepack && corepack enable`.
 
 ```bash
 pnpm install
