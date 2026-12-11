@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { ConsentBanner } from "@/components/consent-banner";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { footer, headerCta, navLinks } from "@/content/landing";
@@ -35,6 +36,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <SiteHeader links={navLinks} cta={headerCta} />
         {children}
         <SiteFooter links={navLinks} disclaimer={footer.disclaimer} />
+        <ConsentBanner />
       </body>
     </html>
   );
