@@ -19,11 +19,16 @@ export function resolveVisitor({
   visitorIdCookie,
   consentCookie,
   waitForConsent,
+  isBot = false,
 }: {
   visitorIdCookie: string | undefined;
   consentCookie: string | undefined;
   waitForConsent: boolean;
+  /** Known crawlers get no ID, so they always see control and get no cookie. */
+  isBot?: boolean;
 }): VisitorDecision {
+  if (isBot) return { visitorId: undefined, setCookie: false };
+
   if (waitForConsent && !hasAnalyticsConsent(consentCookie)) {
     return { visitorId: undefined, setCookie: false };
   }

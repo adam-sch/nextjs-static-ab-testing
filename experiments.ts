@@ -79,3 +79,24 @@ export type HeroHeadlineVariant = (typeof heroHeadlineExperiment)["variants"][nu
 export type CtaLayoutVariant = (typeof ctaLayoutExperiment)["variants"][number]["id"];
 
 export const experiments: readonly Experiment[] = [heroHeadlineExperiment, ctaLayoutExperiment];
+
+export type Holdout = {
+  /** Part of the hash, like an experiment key. Changing it reassigns everyone. */
+  key: string;
+  /**
+   * Share of visitors, from 0 to under 100, who see the control of every
+   * experiment and are reported as held out. 0 turns the holdout off.
+   */
+  percentage: number;
+};
+
+/**
+ * Visitors excluded from every experiment, to measure the combined effect
+ * of experimentation against a group that never sees a change. Held-out
+ * visitors are chosen with their own hash, so the holdout is independent of
+ * every experiment's split.
+ */
+export const holdout: Holdout = {
+  key: "holdout",
+  percentage: 10,
+};

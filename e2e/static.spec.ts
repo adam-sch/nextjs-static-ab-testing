@@ -3,7 +3,8 @@ import path from "node:path";
 import { type APIResponse, expect, test } from "@playwright/test";
 import { heroHeadlineVariants } from "../content/landing";
 import { VISITOR_ID_COOKIE } from "../lib/visitor-id";
-import { allAssignments, visitorIdFor } from "./visitors";
+import { holdout } from "../experiments";
+import { allAssignments, heldOutAssignment, visitorIdFor } from "./visitors";
 
 // Proves the pages are served from build output rather than rendered per
 // request. Run after `next build`; the assertions read `.next` directly.
@@ -30,7 +31,11 @@ const manifest = JSON.parse(
 const readPrerenderedHtml = (htmlFile: string) =>
   readFileSync(path.join(buildDir, "server", "app", htmlFile), "utf8");
 
-/** The landing page's prerendered variants, one per combination of variants. */
+/** Every combination for visitors in the experiments, plus the holdout's. */
+const possibleAssignments =
+  holdout.percentage > 0 ? [...allAssignments, heldOutAssignment] : allAssignments;
+
+/** The landing page's prerendered variants, one per possible combination. */
 const variantRoutes = Object.keys(manifest.routes).filter(
   (route) => manifest.routes[route]?.srcRoute === "/[code]",
 );
@@ -58,14 +63,14 @@ function expectCacheHit(response: APIResponse) {
 }
 
 test.describe("the landing page variants are prerendered static", () => {
-  test("the build prerenders one page per combination of variants", () => {
-    expect(variantRoutes).toHaveLength(allAssignments.length);
+  test("the build prerenders one page per possible combination", () => {
+    expect(variantRoutes).toHaveLength(possibleAssignments.length);
   });
 
   // The manifest lists codes, not variant names; the next block ties each
   // combination of variants to its page.
-  for (let index = 0; index < allAssignments.length; index += 1) {
-    test(`variant page ${index + 1} of ${allAssignments.length} is complete static output served byte for byte`, async ({
+  for (let index = 0; index < possibleAssignments.length; index += 1) {
+    test(`variant page ${index + 1} of ${possibleAssignments.length} is complete static output served byte for byte`, async ({
       request,
     }) => {
       const route = variantRoutes[index]!;
@@ -87,8 +92,8 @@ test.describe("the landing page variants are prerendered static", () => {
     expect(response.status()).toBe(404);
   });
 
-  for (const assignment of allAssignments) {
-    test(`"/" serves the prerendered page for ${assignment.heroHeadline} / ${assignment.ctaLayout}`, async ({
+  for (const assignment of possibleAssignments) {
+    test(`"/" serves the prerendered page for ${assignment.heroHeadline} / ${assignment.ctaLayout}${assignment.heldOut ? " (held out)" : ""}`, async ({
       request,
     }) => {
       const visitorId = await visitorIdFor(assignment);

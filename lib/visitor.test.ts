@@ -78,6 +78,19 @@ describe("resolveVisitor", () => {
   });
 });
 
+describe("known bots", () => {
+  it("get no visitor ID and no cookie, even with an existing one", () => {
+    expect(
+      resolveVisitor({
+        visitorIdCookie: existingId,
+        consentCookie: "analytics",
+        waitForConsent: false,
+        isBot: true,
+      }),
+    ).toEqual({ visitorId: undefined, setCookie: false });
+  });
+});
+
 describe("waitForConsentFromEnv", () => {
   it("is on only for the exact value true", () => {
     expect(waitForConsentFromEnv("true")).toBe(true);

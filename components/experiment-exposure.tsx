@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { experiments } from "@/experiments";
+import { experiments, holdout } from "@/experiments";
 import { type Assignment, SENT_EXPOSURES_KEY, planExposures, pushToDataLayer } from "@/lib/analytics";
 import { isRunning } from "@/lib/assignment";
 import type { ConsentState } from "@/lib/consent";
@@ -12,6 +12,10 @@ import { waitForConsentFromEnv } from "@/lib/visitor";
  * Pushes an experiment_exposure event for each experiment the visitor is
  * in, once per session and only with analytics consent. If consent is given
  * later in the session, the events are pushed then.
+ *
+ * Visitors in the experiments also report `holdout: included`, and held-out
+ * visitors report only `holdout: held-out`, so the two groups can be
+ * compared.
  *
  * Exceptions, where the visitor sees control without being assigned to it:
  *
@@ -33,6 +37,7 @@ export function ExperimentExposure({ assignments }: { assignments: readonly Assi
 
     const now = new Date();
     const running = assignments.filter((assignment) => {
+      if (assignment.experimentId === holdout.key) return true;
       const experiment = experiments.find((item) => item.key === assignment.experimentId);
       return experiment !== undefined && isRunning(experiment, now);
     });

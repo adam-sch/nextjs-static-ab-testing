@@ -5,19 +5,22 @@ import {
   type HeroHeadlineVariant,
   heroHeadlineExperiment,
 } from "../experiments";
-import { assignVariant } from "../lib/assignment";
+import { assignVariant, isHeldOut } from "../lib/assignment";
 import { VISITOR_ID_COOKIE } from "../lib/visitor-id";
 
 export type Assignment = {
   heroHeadline: HeroHeadlineVariant;
   ctaLayout: CtaLayoutVariant;
+  /** Left out, it means a visitor in the experiments (not held out). */
+  heldOut?: boolean;
 };
 
 /** The variants a visitor ID is assigned, using the same code as the proxy. */
-export async function assignmentFor(visitorId: string): Promise<Assignment> {
+export async function assignmentFor(visitorId: string): Promise<Required<Assignment>> {
   return {
     heroHeadline: await assignVariant(heroHeadlineExperiment, visitorId),
     ctaLayout: await assignVariant(ctaLayoutExperiment, visitorId),
+    heldOut: await isHeldOut(visitorId),
   };
 }
 
@@ -31,7 +34,8 @@ export async function visitorIdFor(wanted: Assignment): Promise<string> {
     const assignment = await assignmentFor(id);
     if (
       assignment.heroHeadline === wanted.heroHeadline &&
-      assignment.ctaLayout === wanted.ctaLayout
+      assignment.ctaLayout === wanted.ctaLayout &&
+      assignment.heldOut === (wanted.heldOut ?? false)
     ) {
       return id;
     }
@@ -52,7 +56,7 @@ export async function useVisitor(
   ]);
 }
 
-/** Every combination of variants: what the build prerenders. */
+/** Every combination of variants for visitors in the experiments. */
 export const allAssignments: Assignment[] = heroHeadlineExperiment.variants.flatMap(
   (hero) =>
     ctaLayoutExperiment.variants.map((cta) => ({
@@ -60,3 +64,10 @@ export const allAssignments: Assignment[] = heroHeadlineExperiment.variants.flat
       ctaLayout: cta.id,
     })),
 );
+
+/** What a held-out visitor is assigned: every control. */
+export const heldOutAssignment: Assignment = {
+  heroHeadline: heroHeadlineExperiment.control,
+  ctaLayout: ctaLayoutExperiment.control,
+  heldOut: true,
+};

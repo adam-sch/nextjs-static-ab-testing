@@ -41,7 +41,10 @@ window.dataLayer.push({
 });
 ```
 
-The landing page runs two experiments, so a new session usually sends two of these events. No exposure is sent for an experiment that is not running. With `NEXT_PUBLIC_EXPERIMENTS_WAIT_FOR_CONSENT=true`, none is sent for the page on which the visitor first allows analytics, because that page showed control to a visitor who had not been assigned yet. The next page load is assigned and sends the exposure.
+The landing page runs two experiments, so a new session usually sends two of these events, plus one for the holdout ([ADR 6](adr/0006-holdout-and-bots.md)):
+
+- visitors in the experiments also send `experiment_id: "holdout"`, `variant_id: "included"`
+- held-out visitors send only `experiment_id: "holdout"`, `variant_id: "held-out"` No exposure is sent for an experiment that is not running. With `NEXT_PUBLIC_EXPERIMENTS_WAIT_FOR_CONSENT=true`, none is sent for the page on which the visitor first allows analytics, because that page showed control to a visitor who had not been assigned yet. The next page load is assigned and sends the exposure.
 
 ### `sign_up_click`
 

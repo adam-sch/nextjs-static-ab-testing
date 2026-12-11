@@ -25,7 +25,7 @@ The demo is a landing page for a fictional product called **Acme Cloud**, runnin
 ```mermaid
 flowchart LR
   subgraph build["next build"]
-    perms["generatePermutations<br/>2 headlines x 2 CTA layouts"] --> html[("4 prerendered pages<br/>/[code]")]
+    perms["generatePermutations<br/>2 headlines x 2 CTA layouts<br/>+ holdout"] --> html[("5 prerendered pages<br/>/[code]")]
   end
   browser["Browser"] -->|"GET /<br/>cookie: acme_vid"| proxy["proxy.ts"]
   proxy -->|"1. read or create visitor ID<br/>2. bucket into each experiment<br/>3. sign the result as a code"| rewrite["rewrite to /[code]<br/>(URL stays /)"]
@@ -44,9 +44,22 @@ flowchart LR
 | `hero-headline` | A: "Ship web apps without managing servers" (50), B: "Push your code. Acme Cloud runs it." (50) | A | `sign_up_click` |
 | `cta-layout` | Two buttons: trial and features (50), one button: trial only (50) | Two buttons | `sign_up_click` |
 
-Experiments are defined in [`experiments.ts`](experiments.ts) with a key, variants and weights, a status (`draft`, `running` or `stopped`), start and end dates, and a primary metric. Visitors of an experiment that is not running, or without a visitor ID, see the control. A unit test validates every experiment's config.
+Experiments are defined in [`experiments.ts`](experiments.ts) with a key, variants and weights, a status (`draft`, `running` or `stopped`), start and end dates, and a primary metric. A unit test validates every experiment's config.
 
-To add an experiment: define it in `experiments.ts`, add its variant copy to `content/landing.ts`, wrap it with `experimentFlag` in `flags.ts` and append it to `precomputeFlags`, then read it in `app/[code]/page.tsx`. Each variant multiplies the number of prerendered pages.
+These visitors see the control without being assigned to it:
+
+- visitors of an experiment that is not running
+- visitors without a visitor ID
+- known bots, which never get a cookie
+- the **holdout**: 10% of visitors, set in `experiments.ts`, who see no experiment at all and serve as a baseline for the combined effect ([ADR 6](docs/adr/0006-holdout-and-bots.md))
+
+To add an experiment:
+
+1. Define it in `experiments.ts`.
+2. Add its variant copy to `content/landing.ts`.
+3. Wrap it with `experimentFlag` in `flags.ts` and add it to `precomputeFlags` before `holdoutFlag`, then read it in `app/[code]/page.tsx`.
+
+Each variant multiplies the number of prerendered pages. Today there are 5: four combinations, plus the all-control page for the holdout.
 
 ### Key decisions
 
@@ -55,6 +68,7 @@ To add an experiment: define it in `experiments.ts`, add its variant copy to `co
 - [ADR 3: Choose variants in the proxy and serve prerendered permutations](docs/adr/0003-precompute-variants-in-the-proxy.md), including why a CDN in front of a self-hosted deployment must not cache `/`
 - [ADR 4: A first-party visitor ID cookie, with a switch to wait for consent](docs/adr/0004-visitor-id-cookie-and-consent.md), including how to change weights without reshuffling visitors
 - [ADR 5: Load Tag Manager only after analytics consent](docs/adr/0005-load-tag-manager-only-after-consent.md)
+- [ADR 6: A global holdout, and control for known bots](docs/adr/0006-holdout-and-bots.md)
 
 ### Project layout
 
@@ -89,7 +103,7 @@ pnpm dev        # http://localhost:3000
 | `NEXT_PUBLIC_EXPERIMENTS_WAIT_FOR_CONSENT` | unset | Set to `true` to wait for analytics consent before bucketing ([ADR 4](docs/adr/0004-visitor-id-cookie-and-consent.md)). Read at build time. |
 | `E2E_PORT` | `3210` | Port that Playwright starts `next start` on |
 
-To see a particular variant locally, delete the `acme_vid` cookie and reload until it changes. The `/<code>` URLs of all four combinations are the `/[code]` entries in `.next/prerender-manifest.json` after a build.
+To see a particular variant locally, delete the `acme_vid` cookie and reload until it changes. The `/<code>` URLs of all five pages are the `/[code]` entries in `.next/prerender-manifest.json` after a build.
 
 ## Tests and CI
 
