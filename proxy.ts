@@ -1,7 +1,7 @@
 import { serialize } from "flags/next";
 import { type NextRequest, NextResponse, userAgent } from "next/server";
 import { experiments, holdout } from "@/experiments";
-import { isPossibleCombination, precomputeFlags } from "@/flags";
+import { entitiesFor, isPossibleCombination, precomputeFlags } from "@/flags";
 import { CONSENT_COOKIE } from "@/lib/consent";
 import {
   QA_COOKIE,
@@ -28,9 +28,10 @@ export async function proxy(request: NextRequest) {
   });
 
   // The visitor is passed in directly because a new ID is not in the
-  // request's cookies yet. flag.run also applies Flags Explorer overrides
-  // from the request's cookies.
-  const entities = visitorId ? { visitor: { id: visitorId } } : {};
+  // request's cookies yet, and the weight overrides are read once for every
+  // flag. flag.run also applies Flags Explorer overrides from the request's
+  // cookies.
+  const entities = await entitiesFor(visitorId);
   const decided = await Promise.all(
     precomputeFlags.map((flag) => flag.run({ identify: entities, request })),
   );

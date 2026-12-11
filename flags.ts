@@ -8,11 +8,24 @@ import {
 } from "@/experiments";
 import { assignVariant, isHeldOut } from "@/lib/assignment";
 import { VISITOR_ID_COOKIE, parseVisitorId } from "@/lib/visitor-id";
+import { loadWeightOverrides } from "@/lib/weight-source";
+import { type WeightOverrides, applyWeights } from "@/lib/weights";
 
 /** What a flag's decide function knows about the request. */
 export type Entities = {
   visitor?: { id: string };
+  /**
+   * Weights set in Global Config, read once per request (see
+   * lib/weight-source.ts). Undefined means the weights in experiments.ts.
+   */
+  weights?: WeightOverrides;
 };
+
+/** Entities for a visitor, or none without one. */
+export async function entitiesFor(visitorId: string | undefined): Promise<Entities> {
+  if (!visitorId) return {};
+  return { visitor: { id: visitorId }, weights: await loadWeightOverrides() };
+}
 
 /**
  * The SDK types `options` with a conditional type that TypeScript cannot
@@ -40,11 +53,12 @@ function experimentFlag<Id extends string>(experiment: Experiment<Id>) {
     // proxy.ts passes the visitor in directly (it may have only just created
     // the ID). This identify covers any other caller, such as Flags Explorer.
     identify({ cookies }) {
-      const id = parseVisitorId(cookies.get(VISITOR_ID_COOKIE)?.value);
-      return id ? { visitor: { id } } : {};
+      return entitiesFor(parseVisitorId(cookies.get(VISITOR_ID_COOKIE)?.value));
     },
     decide({ entities }) {
-      return assignVariant(experiment, entities?.visitor?.id);
+      const { experiment: weighted, problem } = applyWeights(experiment, entities?.weights);
+      if (problem) console.warn(`Ignoring weight overrides: ${problem}`);
+      return assignVariant(weighted, entities?.visitor?.id);
     },
   });
 }
