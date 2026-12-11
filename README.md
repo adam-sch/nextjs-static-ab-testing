@@ -4,7 +4,11 @@
 
 A/B testing on statically rendered Next.js marketing pages: variants that are prerendered and cached, so visitors get no flicker and no extra server work.
 
-The demo is a landing page for a fictional product called **Acme Cloud**, running two experiments. The repository is being built in phases. Phases 1 to 4 are in place: the static page, the experiments with sticky, prerendered variants, consent-gated exposure events, QA overrides, a holdout, and analysis tools. See the [roadmap](#roadmap).
+The demo is a landing page for a fictional product called **Acme Cloud**, running two experiments: the hero headline, and whether the hero shows one call to action or two. Each visitor is bucketed before the page renders and gets a prerendered page with their variants already in the HTML.
+
+| Headline A, two buttons | Headline B, one button |
+| --- | --- |
+| ![Landing page with headline A, "Ship web apps without managing servers", and two buttons](docs/images/variant-a-two-buttons.png) | ![Landing page with headline B, "Push your code. Acme Cloud runs it.", and one button](docs/images/variant-b-one-button.png) |
 
 ## What it demonstrates
 
@@ -24,19 +28,64 @@ The demo is a landing page for a fictional product called **Acme Cloud**, runnin
 ### Request flow
 
 ```mermaid
-flowchart LR
+flowchart TD
   subgraph build["next build"]
-    perms["generatePermutations<br/>2 headlines x 2 CTA layouts<br/>+ holdout"] --> html[("5 prerendered pages<br/>/[code]")]
+    perms["generatePermutations<br/>2 headlines x 2 CTA layouts, plus the holdout"] --> pages[("5 prerendered pages<br/>/[code]")]
   end
-  browser["Browser"] -->|"GET /<br/>cookie: acme_vid"| proxy["proxy.ts"]
-  proxy -->|"1. read or create visitor ID<br/>2. bucket into each experiment<br/>3. sign the result as a code"| rewrite["rewrite to /[code]<br/>(URL stays /)"]
-  rewrite -->|"x-nextjs-cache: HIT"| html
+
+  req["GET /"] --> proxy["proxy.ts"]
+  proxy --> bot{"Known bot?"}
+  bot -- yes --> noid["No visitor ID"]
+  bot -- no --> wait{"Waiting for consent<br/>and none given?"}
+  wait -- yes --> noid
+  wait -- no --> vid["Read acme_vid,<br/>or create one and set the cookie"]
+  vid --> hold{"In the 10% holdout?"}
+  hold -- yes --> control["All controls"]
+  hold -- no --> bucket["Hash key:visitorId<br/>into each running experiment"]
+  noid --> control
+  bucket --> qa
+  control --> qa{"QA override?<br/>?variant= or Flags Explorer"}
+  qa -- yes --> force["Apply forced variants,<br/>set the acme_qa session cookie"]
+  qa -- no --> sign
+  force --> sign["serialize: sign the values<br/>into a code with FLAGS_SECRET"]
+  sign --> rewrite["Rewrite to /[code]<br/>(the URL stays /)"]
+  rewrite -->|"x-nextjs-cache: HIT"| pages
 ```
 
-1. `proxy.ts` runs for `/` only. It reads the `acme_vid` cookie, or creates a random ID and sets the cookie on the response.
-2. Each running experiment hashes `<experiment key>:<visitor ID>` into a number in [0, 1) and picks the variant whose slice of that range contains it.
-3. The Flags SDK encodes the chosen variants into a short code signed with `FLAGS_SECRET`, and the proxy rewrites the request to `/<code>`.
-4. `next build` prerendered every combination of variants, so the rewritten request is answered from cache with the variants already in the HTML.
+1. `proxy.ts` runs for `/` only. Known bots, and visitors who have not allowed analytics when [bucketing waits for consent](docs/adr/0004-visitor-id-cookie-and-consent.md), get no visitor ID and see the controls.
+2. Everyone else gets the `acme_vid` cookie: the proxy reads it, or creates a random ID and sets it on the response.
+3. The holdout and each running experiment hash `<key>:<visitor ID>` into a number in [0, 1) and pick the variant whose slice of that range contains it. Held-out visitors see only the controls.
+4. A `?variant=` parameter or a Flags Explorer override replaces the computed values, and marks the browser as a QA browser for the session.
+5. The Flags SDK encodes the values into a short code signed with `FLAGS_SECRET`, and the proxy rewrites the request to `/<code>`.
+6. `next build` prerendered every possible combination, so the rewritten request is answered from cache with the variants already in the HTML.
+
+### After the page loads
+
+```mermaid
+sequenceDiagram
+  participant Visitor
+  participant Banner as ConsentBanner
+  participant Analytics
+  participant Exposure as ExperimentExposure
+  participant DL as dataLayer
+  participant GTM as Tag Manager
+  participant GA4
+
+  Note over Banner,Exposure: hydrate on the prerendered page, read acme_consent
+  alt no choice yet, or analytics rejected
+    Note over DL,GA4: nothing pushed, no request to Google
+  else analytics allowed (now or on an earlier visit)
+    Visitor->>Banner: Allow analytics
+    Analytics->>DL: consent default denied, then update granted
+    Analytics->>GTM: load gtm.js
+    Exposure->>DL: experiment_exposure (experiment_id, variant_id), once per session
+    Visitor->>Analytics: click a /signup link
+    Analytics->>DL: sign_up_click (cta_location)
+    GTM->>GA4: events
+  end
+```
+
+Nothing reaches the `dataLayer` until the visitor allows analytics. QA browsers (the `acme_qa` cookie) send no events at all. The events and the Tag Manager setup are in [docs/analytics.md](docs/analytics.md).
 
 ### Experiments
 
@@ -142,13 +191,22 @@ Every Playwright test fails if the page logs a console error or throws an uncaug
 
 [CI](.github/workflows/ci.yml) runs on every pull request and on pushes to `main`, in two parallel jobs: typecheck, lint and unit tests; then build and Playwright. The build job generates a fresh `FLAGS_SECRET` for each run. The Playwright HTML report is uploaded as a workflow artifact.
 
-## Roadmap
+## How it was built
 
-1. [Phase 1: Scaffold, CI and static landing page](https://github.com/adam-sch/nextjs-static-ab-testing/issues/1)
-2. [Phase 2: Flags, precompute, proxy rewrite and permutations](https://github.com/adam-sch/nextjs-static-ab-testing/issues/2)
-3. [Phase 3: Consent, exposure events and GA4/GTM docs](https://github.com/adam-sch/nextjs-static-ab-testing/issues/3)
-4. [Phase 4: QA overrides, bot handling, holdout and SRM check](https://github.com/adam-sch/nextjs-static-ab-testing/issues/4)
-5. [Phase 5: README and request-flow diagram](https://github.com/adam-sch/nextjs-static-ab-testing/issues/5)
+The repository was built in five phases, each tracked in an issue:
+
+1. [Scaffold, CI and static landing page](https://github.com/adam-sch/nextjs-static-ab-testing/issues/1)
+2. [Flags, precompute, proxy rewrite and permutations](https://github.com/adam-sch/nextjs-static-ab-testing/issues/2)
+3. [Consent, exposure events and GA4/GTM docs](https://github.com/adam-sch/nextjs-static-ab-testing/issues/3)
+4. [QA overrides, bot handling, holdout and SRM check](https://github.com/adam-sch/nextjs-static-ab-testing/issues/4)
+5. [README and request-flow diagram](https://github.com/adam-sch/nextjs-static-ab-testing/issues/5)
+
+## What I'd do next
+
+- **Deploy it and measure.** Put it on Vercel, check that `/` is served from the edge cache in every region, and measure Core Web Vitals from real visits for each variant.
+- **Manage experiments outside the code.** Read weights and status from Edge Config or a flags provider through a Flags SDK adapter, so an experiment can be stopped without a deploy. Weights would still be read at request time, so the prerendered pages would not change.
+- **Sequential testing.** Replace the fixed-horizon reading in [docs/reading-results.md](docs/reading-results.md) with a sequential test, so results can be checked while an experiment runs without inflating false positives.
+- **Per-visitor analysis.** Export GA4 to BigQuery and analyze conversions per visitor rather than per event, including the holdout comparison.
 
 ## About the demo content
 
