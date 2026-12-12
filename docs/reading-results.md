@@ -7,6 +7,7 @@ This repository shows how to run experiments on a static marketing page. It has 
 - **Who is in the experiment:** visitors with an `experiment_exposure` event. Count exposures, not page views. Only exposed visitors were assigned a variant, and with the consent requirement, only visitors who allowed analytics are counted ([ADR 5](adr/0005-load-tag-manager-only-after-consent.md)).
 - **The primary metric:** `sign_up_click`, as set in `experiments.ts`. Decide the primary metric before the experiment starts, and judge the experiment on it. Other metrics can explain a result, but picking whichever one moved after the fact finds effects that are not there.
 - **The unit:** exposures are sent once per session, so the natural unit is the session. A visitor who comes back in a new session sees the same variant and is counted again. For a per-visitor analysis, export the data (for example to BigQuery) and deduplicate by GA4's client ID.
+- **Weight changes:** if the weights changed while the experiment ran ([ADR 7](adr/0007-weights-from-global-config.md)), some visitors moved from one variant to another. Run the SRM check against the weights for the period you analyze, and analyze one period at a time.
 
 ## Before you start: sample size
 
