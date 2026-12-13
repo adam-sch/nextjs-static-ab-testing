@@ -172,6 +172,21 @@ pnpm dev        # http://localhost:3000
 
 To see a particular variant locally, delete the `acme_vid` cookie and reload until it changes. The `/<code>` URLs of all five pages are the `/[code]` entries in `.next/prerender-manifest.json` after a build.
 
+## Deploying
+
+### Vercel
+
+1. Import the repository at [vercel.com/new](https://vercel.com/new). Vercel detects Next.js, pnpm (from `packageManager`) and Node.js 26 (from `engines`), so the build settings need no changes.
+2. Under **Settings → Environment Variables**, add `FLAGS_SECRET` for Production and Preview. Generate it with the command in `.env.example`.
+3. Optional:
+   - `NEXT_PUBLIC_GTM_ID` sends events to GA4 through Tag Manager ([docs/analytics.md](docs/analytics.md)). It is read at build time, so redeploy after setting it.
+   - Connect a Global Config store under **Storage**. Vercel sets `GLOBAL_CONFIG` for the project, and an `experiment-weights` item then overrides the weights ([ADR 7](docs/adr/0007-weights-from-global-config.md)).
+4. Deploy. `?variant=` works on preview deployments and never on production. On preview deployments, Flags Explorer in the Vercel Toolbar lists the flags, using `FLAGS_SECRET` to verify access.
+
+### Self-hosting
+
+Run `pnpm build` and `pnpm start` with the same `FLAGS_SECRET` in both. If a CDN sits in front of the server, it must not cache `/`, because the proxy picks a different page for each visitor at that URL ([ADR 3](docs/adr/0003-precompute-variants-in-the-proxy.md)). The `/<code>` pages can be cached.
+
 ## Tests and CI
 
 | Command | What it runs |
